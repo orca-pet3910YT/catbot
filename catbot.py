@@ -80,40 +80,76 @@ async def request_feat(ctx: discord.Interaction, *, feature: str):
 async def funfact(ctx: discord.Interaction):
     await ctx.response.send_message(choice(["the bot was only made to meow back", "the pfp was originally a catgirl, now its a pic of a homeless cat", "saying 'catbot show me nerd yap' shows stats of what server its running on", "catbot welcomes new members on orca.pet's server (the bot is in three servers, one of which is for testing purposes)"]))
 
+def check_optout(user_id: int):
+    with open("/home/debian/optedout", "r") as o:
+        return str(user_id) in o.read().splitlines()
+
+@bot.tree.command(name="optout", description="get opted out because everyone keeps asking for itt >.<")
+async def optout(ctx: discord.Interaction):
+    with open("/home/debian/optedout", "r+") as o:
+        if not check_optout(ctx.user.id):
+            o.seek(0)
+            o.write(f"{ctx.user.id}\n")
+        else:
+            await ctx.response.send_message("you already opted out you silly ass")
+            return
+    await ctx.response.send_message("ok")
+
+@bot.tree.command(name="optin", description="opt back in")
+async def optin(ctx: discord.Interaction):
+    with open("/home/debian/optedout", "r") as o:
+        users = o.read().splitlines()
+    with open("/home/debian/optedout", "w") as o:
+        o.write("\n".join(uid for uid in users if uid != str(ctx.user.id)))
+        o.write("\n" if any(uid != str(ctx.user.id) for uid in users) else "")
+    await ctx.response.send_message("i cant tell if you were opted in before but uh youre opted in now hopefully")
+
 uptime_lock = asyncio.Lock()
 
 @bot.event
 async def on_message(message):
+    if check_optout(message.author.id):
+        return
     print(f"{message.author.name} ({message.author.id}) said '{message.content}' in {'DMs' if message.guild is None else message.guild}->#{message.channel}")
     if message.author.id in no_respond_ids:
         return
     if message.guild is None and message.author.id == 1085633540139532329:
         channel = bot.get_channel(1428649785166008403)
         embed = None
+        attachment = None
+        try:
+            attachment = await message.attachments[0].to_file()
+        except IndexError:
+            pass
         if message.reference:
             try:
                 replied_message = await message.channel.fetch_message(message.reference.message_id)
-                if not replied_message.content:
+                if not replied_message.content and replied_message.author.id == 1566423861929574530:
                     embed = discord.Embed(title=f"in reply to {replied_message.embeds[0].title}", description=replied_message.embeds[0].description)
                 else:
                     embed = discord.Embed(title=f"in reply to {replied_message.author.name}", description=replied_message.content)
             except discord.NotFound:
                 embed = discord.Embed(title="cannot find reply")
-        await channel.send(message.content, embed=embed)
+        await channel.send(message.content, embed=embed, file=attachment)
     if message.author.id == bot.user.id:
         return
     if message.channel.id == 1574012841936166975: # brdige tihng
         await bot.get_channel(1428649785166008403).send(embed=discord.Embed(description=f'{message.author.display_name}: "{message.content}"'))
         return
     if message.channel.id == 1428649785166008403: # generael
+        attachment = None
+        try:
+            attachment = message.attachments[0]
+        except IndexError:
+            pass
         await bot.get_channel(1574012841936166975).send(embed=discord.Embed(description=f'{message.author.display_name}: "{message.content}"'))
-        await bot.get_user(1085633540139532329).send(embed=discord.Embed(title=message.author.display_name, description=message.content)) 
+        await bot.get_user(1085633540139532329).send(embed=discord.Embed(title=message.author.display_name, description=message.content).set_image(url=attachment.url if attachment and attachment.content_type and attachment.content_type.startswith("image/") else None))
     if message.channel.id == 1575523327630512130:
         await bot.get_user(1028283853506367508).send(message.content)
     if message.author.id == 1028283853506367508 and message.guild is None:
         await bot.get_channel(1575523327630512130).send(embed=discord.Embed(description=message.content))
     m = message.content.lower()
-    if m.startswith("hi") or m.startswith("hello"):
+    if m.startswith("hi" if len(m) < 3 else "hi ") or m.startswith("hello"):
         await message.channel.send(f"hi {message.author.display_name}!")
         return
     if "catbot" in m and "show me nerd yap" in m:
@@ -141,10 +177,10 @@ async def on_message(message):
         uptime = 0
         async with uptime_lock:
             uptime = get_uptime()
-        await msg.edit(content=f"kernel command line: {cmdline}\nused memory: {int(meminfo.used/1024/1024)}/{int(meminfo.total/1024/1024)} MB\ncpu: {cpuinfo}\nkernel: {os.sysname} {os.release}\narch: {os.machine}\nhost: {os.nodename}\nmotherboard: {host}\nCPU temperature: {soctemp}\u00b0C\nuptime (roughly): {uptime:.2f}%\ndisk space used: {used/(1024*1024*1024):.2f}/{total/(1024*1024*1024):.2f}G")
+        await msg.edit(content=f"kernel command line: {cmdline}\nused memory: {int(meminfo.used/1024/1024)}/{int(meminfo.total/1024/1024)} MB\ncpu: {cpuinfo}\nkernel: {os.sysname} {os.release}\narch: {os.machine}\nhost: {os.nodename}\nmotherboard: {host}\nCPU temperature: {soctemp}\u00b0C\nuptime (roughly): {uptime:.4f}%\ndisk space used: {used/(1024*1024*1024):.2f}/{total/(1024*1024*1024):.2f}G")
         return
     if "omarchy linux" in m:
-        await message.reply("fuck you")
+        await message.reply("fuck omarchy")
         return
     if "i want to kill myself" in m and message.author.id == 1085633540139532329:
         await message.reply("https://cdn.discordapp.com/attachments/1480697030207733821/1489672604976546034/image.png?ex=6af93df9&is=6af7ec79&hm=d31cde40b1b40e374b76c1a447c8d6a0c84a3e5e849ff9650a774949668f7519&")
